@@ -204,10 +204,11 @@ def test_hardcoded_aspnet_keys_and_db_privileges(
     scanner: SASTScanner, tmp_path: Path
 ) -> None:
     """Verify hardcoded machineKey, fallback secrets, db_owner, and TDE off."""
+    val_key = "A1B2C3D4" * 4
+    dec_key = "01234567" * 4
     config_file = tmp_path / "Web.config"
     config_file.write_text(
-        '<machineKey validationKey="A1B2C3D4E5F60718293A4B5C6D7E8F90" '
-        'decryptionKey="0123456789ABCDEF0123456789ABCDEF" />\n'
+        f'<machineKey validationKey="{val_key}" decryptionKey="{dec_key}" />\n'
         '<add name="Db" connectionString='
         '"Server=srv;User Id=sa;Password=ProdSecret99;Encrypt=False" />\n',
         encoding="utf-8",
