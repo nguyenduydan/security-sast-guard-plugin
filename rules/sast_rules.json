@@ -296,14 +296,21 @@
   },
   {
     "id": "ASP_NET_WEBMETHOD_EXPOSURE",
-    "name": "Exposed ASP.NET WebMethod Endpoint (CWE-306)",
-    "description": "Detects public ASP.NET WebMethod / ScriptMethod endpoints missing authentication and authorization gates.",
+    "name": "Exposed ASP.NET WebMethod & Handler Endpoint (CWE-306)",
+    "description": "Detects public ASP.NET WebMethod, ScriptMethod, WebService (.asmx), or IHttpHandler endpoints that may bypass Page_Load and lack Session/role checks.",
     "category": "web-app-specific",
     "severity": "High",
+    "action": "Block",
     "patterns": [
-      "(?i)\\[WebMethod\\]",
+      "(?i)\\[(?:System\\.Web\\.Services\\.)?WebMethod(?:\\s*\\([^)]*\\))?\\]",
+      "(?i)\\[ScriptMethod(?:\\s*\\([^)]*\\))?\\]",
+      "(?i)\\[WebService(?:\\s*\\([^)]*\\))?\\]",
       "(?i)ProcessRequest\\s*\\(\\s*HttpContext"
-    ]
+    ],
+    "remediation": {
+      "fix_before": "[WebMethod]\npublic static string GetReport(int id) { return ReportService.Get(id); }",
+      "fix_after": "[WebMethod(EnableSession = true)]\npublic static string GetReport(int id) {\n  if (HttpContext.Current?.Session?[\"UserId\"] == null || !AuthHelper.HasPermission(\"REPORT_VIEW\")) throw new UnauthorizedAccessException();\n  return ReportService.Get(id);\n}"
+    }
   },
   {
     "id": "CORS_MISCONFIGURATION",
@@ -1799,5 +1806,190 @@
       "(?i)RUN\\s+.*?(?:curl|wget)\\s+.*?[|>]\\s*(?:bash|sh|zsh)\\b"
     ],
     "taint_enabled": false
+  },
+  {
+    "id": "ASPNET_ADMIN_DASHBOARD_EXPOSURE",
+    "name": "Exposed Admin Dashboard & Diagnostic Endpoint (CWE-306)",
+    "description": "Detects Hangfire, Swagger, ELMAH, or ASP.NET trace endpoints exposed without authorization filters or production restrictions.",
+    "category": "web-app-specific",
+    "severity": "Critical",
+    "action": "Block",
+    "patterns": [
+      "(?i)(?:Use|Map)HangfireDashboard\\s*\\(\\s*(?:[\"'][^\"']*[\"'])?\\s*\\)",
+      "(?i)new\\s+DashboardOptions\\s*\\{\\s*\\}",
+      "(?i)<trace\\b[^>]*\\benabled\\s*=\\s*[\"']true[\"']",
+      "(?i)<security\\b[^>]*\\ballowRemoteAccess\\s*=\\s*[\"'](?:true|1|yes)[\"']",
+      "(?i)\\bapp\\.UseSwagger(?:UI)?\\s*\\(",
+      "(?i)\\bEnableSwagger(?:Ui)?\\s*\\("
+    ],
+    "remediation": {
+      "fix_before": "app.UseHangfireDashboard(\"/hangfire\");",
+      "fix_after": "app.UseHangfireDashboard(\"/hangfire\", new DashboardOptions { Authorization = new[] { new AdminOnlyAuthorizationFilter() } });"
+    }
+  },
+  {
+    "id": "ASPNET_UPLOAD_DIRECT_ACCESS",
+    "name": "Insecure Upload Path Exposure & Inline File Serving (CWE-552 / CWE-434)",
+    "description": "Detects direct /Uploads/ path references, saving uploads with client-supplied filenames, or serving user files inline without forced attachment and sandbox headers.",
+    "category": "web-app-specific",
+    "severity": "High",
+    "action": "Block",
+    "patterns": [
+      "(?i)Server\\.MapPath\\s*\\(\\s*[\"']~?/[Uu]ploads",
+      "(?i)ResolveUrl\\s*\\(\\s*[\"']~?/[Uu]ploads",
+      "(?i)(?:href|src|action)\\s*=\\s*[\"']~?/[Uu]ploads/",
+      "(?i)\\.SaveAs\\s*\\([^)]*\\.(?:FileName|GetFileName)\\b",
+      "(?i)Content-Disposition[\"']\\s*,\\s*[\"']inline"
+    ],
+    "remediation": {
+      "fix_before": "fileUpload.SaveAs(Server.MapPath(\"~/Uploads/\" + fileUpload.FileName));",
+      "fix_after": "var safeName = Guid.NewGuid().ToString(\"N\") + ext;\nfileUpload.SaveAs(Path.Combine(secureStorageRoot, safeName)); // Serve via authenticated .ashx with Content-Disposition: attachment, X-Content-Type-Options: nosniff, CSP sandbox"
+    }
+  },
+  {
+    "id": "PDF_EMBEDDED_SCRIPT_RISK",
+    "name": "PDF Active Content & Embedded JavaScript XSS Risk (CWE-79 / CWE-434)",
+    "description": "Detects embedded JavaScript/action triggers in PDF files or inline rendering of uploaded PDFs in browsers enabling Stored XSS.",
+    "category": "web-app-specific",
+    "severity": "High",
+    "action": "Block",
+    "patterns": [
+      "(?i)<(?:iframe|embed|object)\\b[^>]*[Uu]ploads[^>]*\\.pdf",
+      "(?i)Content-Disposition[^\\n]*inline[^\\n]*\\.pdf",
+      "(?i)application/pdf[^>]*inline|inline[^>]*application/pdf",
+      "/(?:JavaScript|OpenAction|Launch)\\s*(?:\\(|\\[|<<)"
+    ],
+    "remediation": {
+      "fix_before": "Response.AddHeader(\"Content-Disposition\", \"inline; filename=report.pdf\");",
+      "fix_after": "Response.AddHeader(\"Content-Disposition\", \"attachment; filename=\\\"\" + safeName + \"\\\"\");\nResponse.AddHeader(\"X-Content-Type-Options\", \"nosniff\");\nResponse.AddHeader(\"Content-Security-Policy\", \"default-src 'none'; sandbox;\");"
+    }
+  },
+  {
+    "id": "AUTH_USER_ENUMERATION",
+    "name": "Account & Email Enumeration via Differentiated Responses (CWE-204)",
+    "description": "Detects login or password-reset responses revealing whether an account or email address is registered.",
+    "category": "owasp-web-2021",
+    "severity": "Medium",
+    "action": "Warn",
+    "patterns": [
+      "(?i)(?:return|Response\\.Write|ShowError|Message|lblError\\.Text|Alert)\\b[^;\\n]*(?:Email\\s+(?:not\\s+found|does\\s+not\\s+exist|chưa\\s+đăng\\s+ký|không\\s+tồn\\s+tại|already\\s+registered)|User\\s+(?:not\\s+found|does\\s+not\\s+exist)|Tài\\s+khoản\\s+không\\s+tồn\\s+tại)",
+      "(?i)throw\\s+new\\s+\\w*Exception\\s*\\([^)]*(?:User\\s+not\\s+found|Email\\s+not\\s+registered|Account\\s+does\\s+not\\s+exist)"
+    ],
+    "remediation": {
+      "fix_before": "lblError.Text = \"Email does not exist\";",
+      "fix_after": "lblMessage.Text = \"If an account matches this email, a reset link has been sent.\";"
+    }
+  },
+  {
+    "id": "OTP_RATE_LIMIT_AND_REAUTH_MISSING",
+    "name": "Client-Only OTP Throttling & Missing Re-Authentication (CWE-307 / CWE-620)",
+    "description": "Detects client-side-only OTP resend countdowns or sensitive contact/2FA updates missing password/OTP re-authentication parameters.",
+    "category": "owasp-web-2021",
+    "severity": "High",
+    "action": "Block",
+    "patterns": [
+      "(?i)\\b(?:Change|Update)(?:Email|Phone|Mobile|TwoFactor|2FA)\\s*\\((?![^)]*(?:password|pwd|pass|otp|code|token|reauth|verify))[^)]*\\)",
+      "(?i)(?:setInterval|setTimeout)\\s*\\([^\\n]*(?:otp|resend|countdown|cooldown)"
+    ],
+    "remediation": {
+      "fix_before": "public void UpdateEmail(int userId, string newEmail)",
+      "fix_after": "public void UpdateEmail(int userId, string newEmail, string currentPassword) // Verify currentPassword + enforce server-side Rate Limit + notify old email"
+    }
+  },
+  {
+    "id": "INSECURE_COOKIE_FLAGS",
+    "name": "Insecure Cookie Configuration (Missing HttpOnly, Secure, or SameSite) (CWE-614)",
+    "description": "Detects HttpCookie creation, Request.Cookies reuse, or Web.config <httpCookies> missing HttpOnly, Secure/requireSSL, or SameSite=Lax/Strict.",
+    "category": "web-app-specific",
+    "severity": "High",
+    "action": "Block",
+    "patterns": [
+      "(?i)\\bHttpOnly\\s*=\\s*false\\b",
+      "(?i)\\bSecure\\s*=\\s*false\\b",
+      "(?i)\\bhttpOnlyCookies\\s*=\\s*[\"']false[\"']",
+      "(?i)\\brequireSSL\\s*=\\s*[\"']false[\"']",
+      "(?i)\\bsameSite\\s*=\\s*(?:SameSiteMode\\.)?[\"']?None[\"']?",
+      "(?i)Response\\.Cookies\\.(?:Add|Set)\\s*\\(\\s*Request\\.Cookies",
+      "(?i)<httpCookies\\b(?![^>]*httpOnlyCookies\\s*=\\s*[\"']true[\"'])[^>]*>",
+      "(?i)<httpCookies\\b(?![^>]*requireSSL\\s*=\\s*[\"']true[\"'])[^>]*>",
+      "(?i)<httpCookies\\b(?![^>]*sameSite\\s*=\\s*[\"'](?:Lax|Strict)[\"'])[^>]*>"
+    ],
+    "remediation": {
+      "fix_before": "<httpCookies httpOnlyCookies=\"true\" />",
+      "fix_after": "<httpCookies httpOnlyCookies=\"true\" requireSSL=\"true\" sameSite=\"Lax\" />"
+    }
+  },
+  {
+    "id": "SECURITY_HEADER_MISCONFIGURATION",
+    "name": "Duplicate or Weak Security Headers (CSP / COEP / CustomHeaders) (CWE-693)",
+    "description": "Detects security headers added in code-behind/HttpModule conflicting with Web.config <customHeaders>, wildcard CSP, unsafe COEP, or version header disclosure.",
+    "category": "web-app-specific",
+    "severity": "Medium",
+    "action": "Warn",
+    "patterns": [
+      "(?i)Response\\.(?:Headers\\.Add|AppendHeader|AddHeader)\\s*\\(\\s*[\"'](?:X-Frame-Options|Strict-Transport-Security|Referrer-Policy|Cross-Origin-Embedder-Policy|Permissions-Policy)[\"']",
+      "(?i)Content-Security-Policy[^>\\n]*default-src\\s+\\*",
+      "(?i)Cross-Origin-Embedder-Policy[^>\\n]*unsafe-none",
+      "(?i)<httpRuntime\\b[^>]*\\benableVersionHeader\\s*=\\s*[\"']true[\"']"
+    ],
+    "remediation": {
+      "fix_before": "Response.Headers.Add(\"X-Frame-Options\", \"SAMEORIGIN\");",
+      "fix_after": "<!-- Manage centrally in Web.config <system.webServer><httpProtocol><customHeaders> using <remove> before <add>, including CSP & Cross-Origin-Embedder-Policy: credentialless -->"
+    }
+  },
+  {
+    "id": "OUTDATED_FRONTEND_LIBRARY_OR_UNCACHED_ASSET",
+    "name": "Vulnerable Frontend Library or Unversioned Asset (CWE-1104)",
+    "description": "Detects outdated JS libraries with known CVEs (jQuery < 3.5, Bootstrap < 4.3.1, Moment.js) or script/CSS references missing ?v= cache-busting.",
+    "category": "owasp-web-2021",
+    "severity": "High",
+    "action": "Block",
+    "patterns": [
+      "(?i)jquery[-.]?(?:1\\.\\d+|2\\.\\d+|3\\.[0-4])(?:\\.\\d+)?(?:\\.min)?\\.js",
+      "(?i)bootstrap[-.]?(?:2\\.\\d+|3\\.\\d+|4\\.[0-2])(?:\\.\\d+)?(?:\\.min)?\\.js",
+      "(?i)moment(?:\\.min)?\\.js|moment-with-locales",
+      "(?i)<script\\b[^>]*\\bsrc\\s*=\\s*[\"'](?![^\"']*[?&]v=)[^\"']+\\.js[\"']",
+      "(?i)<link\\b[^>]*\\brel\\s*=\\s*[\"']stylesheet[\"'][^>]*\\bhref\\s*=\\s*[\"'](?![^\"']*[?&]v=)[^\"']+\\.css[\"']"
+    ],
+    "remediation": {
+      "fix_before": "<script src=\"/Scripts/jquery-1.10.2.min.js\"></script>",
+      "fix_after": "<script src=\"/Scripts/jquery-3.7.1.min.js?v=20261217\"></script>"
+    }
+  },
+  {
+    "id": "HARDCODED_ASPNET_CRYPTO_OR_CONNSTRING",
+    "name": "Hardcoded MachineKey, Encryption Key, Fallback Secret, or Connection Password (CWE-798)",
+    "description": "Detects hardcoded machineKey keys, TripleDesKey/LegacyDesKey literals, C# fallback secrets (?? \"...\"), or plaintext passwords in connectionString.",
+    "category": "owasp-web-2021",
+    "severity": "Critical",
+    "action": "Block",
+    "patterns": [
+      "(?i)<machineKey\\b[^>]*(?:validationKey|decryptionKey)\\s*=\\s*[\"'](?!AutoGenerate)[A-Fa-f0-9]{16,}[\"']",
+      "(?i)\\b(?:TripleDesKey|LegacyDesKey|EncryptionKey|CryptoKey|MasterKey)\\b\\s*(?:=|\\?\\?)\\s*[\"'][^\"']{6,}[\"']",
+      "(?i)(?:AppSettings|ConnectionStrings|GetEnvironmentVariable)\\b[^;\\n]*\\?\\?\\s*[\"'][^\"']{4,}[\"']",
+      "(?i)connectionString\\s*=\\s*[\"'][^\"']*(?:Password|Pwd)\\s*=\\s*(?!\\{|\\$\\{|<)[^;\"']{3,}"
+    ],
+    "remediation": {
+      "fix_before": "string key = ConfigurationManager.AppSettings[\"TripleDesKey\"] ?? \"HardcodedFallbackKey\";",
+      "fix_after": "string key = Environment.GetEnvironmentVariable(\"TRIPLEDES_KEY\") ?? throw new InvalidOperationException(\"Missing TRIPLEDES_KEY\");"
+    }
+  },
+  {
+    "id": "DB_EXCESSIVE_PRIVILEGE_OR_NO_TDE",
+    "name": "Over-Privileged Database Role or Disabled Encryption at Rest (CWE-250 / CWE-311)",
+    "description": "Detects granting db_owner/sysadmin/CONTROL permissions, disabling SQL TDE encryption, or unencrypted DB connections (Encrypt=False).",
+    "category": "owasp-web-2021",
+    "severity": "High",
+    "action": "Block",
+    "patterns": [
+      "(?i)(?:sp_addrolemember|ALTER\\s+ROLE)\\s+[^;\\n]*\\b(?:db_owner|sysadmin|securityadmin|db_securityadmin)\\b",
+      "(?i)\\bGRANT\\s+(?:ALL(?:\\s+PRIVILEGES)?|CONTROL\\s+(?:SERVER|DATABASE))\\b",
+      "(?i)\\bALTER\\s+DATABASE\\b[^;\\n]*\\bSET\\s+ENCRYPTION\\s+OFF\\b",
+      "(?i)\\bEncrypt\\s*=\\s*(?:False|No)\\b"
+    ],
+    "remediation": {
+      "fix_before": "EXEC sp_addrolemember 'db_owner', 'app_user';",
+      "fix_after": "GRANT SELECT, INSERT, UPDATE ON dbo.AppTable TO app_user; -- Apply least privilege and enable TDE"
+    }
   }
 ]

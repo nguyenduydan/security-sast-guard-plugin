@@ -285,6 +285,72 @@ DEFAULT_MAPPINGS: dict[str, MappingInfo] = {
         owasp_category="A02:2021-Cryptographic Failures",
         owasp_name="Private Key Exposure",
     ),
+    "ASP_NET_WEBMETHOD_EXPOSURE": MappingInfo(
+        cwe_id="CWE-306",
+        cwe_name="Missing Authentication for Critical Function",
+        owasp_category="A07:2021-Identification and Authentication Failures",
+        owasp_name="Exposed ASP.NET WebMethod Endpoint",
+    ),
+    "ASPNET_ADMIN_DASHBOARD_EXPOSURE": MappingInfo(
+        cwe_id="CWE-306",
+        cwe_name="Missing Authentication for Critical Function",
+        owasp_category="A01:2021-Broken Access Control",
+        owasp_name="Exposed Admin Dashboard & Diagnostic Endpoint",
+    ),
+    "ASPNET_UPLOAD_DIRECT_ACCESS": MappingInfo(
+        cwe_id="CWE-552",
+        cwe_name="Files or Directories Accessible to External Parties",
+        owasp_category="A01:2021-Broken Access Control",
+        owasp_name="Insecure Upload Path Exposure",
+    ),
+    "PDF_EMBEDDED_SCRIPT_RISK": MappingInfo(
+        cwe_id="CWE-79",
+        cwe_name=XSS_CWE_NAME,
+        owasp_category="A03:2021-Injection",
+        owasp_name="PDF Embedded Script XSS",
+    ),
+    "AUTH_USER_ENUMERATION": MappingInfo(
+        cwe_id="CWE-204",
+        cwe_name="Observable Response Discrepancy",
+        owasp_category="A07:2021-Identification and Authentication Failures",
+        owasp_name="User Enumeration",
+    ),
+    "OTP_RATE_LIMIT_AND_REAUTH_MISSING": MappingInfo(
+        cwe_id="CWE-307",
+        cwe_name="Improper Restriction of Excessive Authentication Attempts",
+        owasp_category="A07:2021-Identification and Authentication Failures",
+        owasp_name="Missing OTP Rate Limit or Re-Authentication",
+    ),
+    "INSECURE_COOKIE_FLAGS": MappingInfo(
+        cwe_id="CWE-614",
+        cwe_name="Sensitive Cookie in HTTPS Session Without 'Secure' Attribute",
+        owasp_category="A05:2021-Security Misconfiguration",
+        owasp_name="Insecure Cookie Configuration",
+    ),
+    "SECURITY_HEADER_MISCONFIGURATION": MappingInfo(
+        cwe_id="CWE-693",
+        cwe_name="Protection Mechanism Failure",
+        owasp_category="A05:2021-Security Misconfiguration",
+        owasp_name="Security Header Misconfiguration",
+    ),
+    "OUTDATED_FRONTEND_LIBRARY_OR_UNCACHED_ASSET": MappingInfo(
+        cwe_id="CWE-1104",
+        cwe_name="Use of Unmaintained Third Party Components",
+        owasp_category="A06:2021-Vulnerable and Outdated Components",
+        owasp_name="Vulnerable Frontend Library",
+    ),
+    "HARDCODED_ASPNET_CRYPTO_OR_CONNSTRING": MappingInfo(
+        cwe_id="CWE-798",
+        cwe_name="Use of Hard-coded Credentials",
+        owasp_category="A02:2021-Cryptographic Failures",
+        owasp_name="Hardcoded ASP.NET Crypto Key or Connection Secret",
+    ),
+    "DB_EXCESSIVE_PRIVILEGE_OR_NO_TDE": MappingInfo(
+        cwe_id="CWE-250",
+        cwe_name="Execution with Unnecessary Privileges",
+        owasp_category="A01:2021-Broken Access Control",
+        owasp_name="Excessive Database Privilege or Disabled TDE",
+    ),
 }
 
 FALLBACK_MAPPING = MappingInfo(
